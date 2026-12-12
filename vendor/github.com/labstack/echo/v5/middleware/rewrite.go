@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
+
 package middleware
 
 import (
 	"errors"
+	"maps"
 	"regexp"
 
 	"github.com/labstack/echo/v5"
@@ -55,20 +59,16 @@ func (config RewriteConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		return nil, errors.New("echo rewrite middleware requires url path rewrite rules or regex rules")
 	}
 
-	if config.RegexRules == nil {
-		config.RegexRules = make(map[*regexp.Regexp]string)
-	}
-	for k, v := range rewriteRulesRegex(config.Rules) {
-		config.RegexRules[k] = v
-	}
+	rules := rewriteRulesRegex(config.Rules)
+	maps.Copy(rules, config.RegexRules)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) (err error) {
+		return func(c *echo.Context) (err error) {
 			if config.Skipper(c) {
 				return next(c)
 			}
 
-			if err := rewriteURL(config.RegexRules, c.Request()); err != nil {
+			if err := rewriteURL(rules, c.Request(), isRouted(c)); err != nil {
 				return err
 			}
 			return next(c)
