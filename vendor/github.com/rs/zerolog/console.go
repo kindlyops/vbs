@@ -101,9 +101,9 @@ type ConsoleWriter struct {
 // NewConsoleWriter creates and initializes a new ConsoleWriter.
 func NewConsoleWriter(options ...func(w *ConsoleWriter)) ConsoleWriter {
 	w := ConsoleWriter{
-		Out:          os.Stdout,
-		TimeFormat:   consoleDefaultTimeFormat,
-		PartsOrder:   consoleDefaultPartsOrder(),
+		Out:        os.Stdout,
+		TimeFormat: consoleDefaultTimeFormat,
+		PartsOrder: consoleDefaultPartsOrder(),
 	}
 
 	for _, opt := range options {
@@ -191,6 +191,25 @@ func (w ConsoleWriter) writeFields(evt map[string]interface{}, buf *bytes.Buffer
 			if field == excluded {
 				isExcluded = true
 				break
+			}
+		}
+		if isExcluded {
+			continue
+		}
+		// Parts already rendered via PartsOrder (including custom part names)
+		// must not be duplicated here. PartsExclude also suppresses remaining output.
+		for _, part := range w.PartsOrder {
+			if field == part {
+				isExcluded = true
+				break
+			}
+		}
+		if !isExcluded {
+			for _, excluded := range w.PartsExclude {
+				if field == excluded {
+					isExcluded = true
+					break
+				}
 			}
 		}
 		if isExcluded {
@@ -330,6 +349,11 @@ func (w ConsoleWriter) writePart(buf *bytes.Buffer, evt map[string]interface{}, 
 		} else if w.FormatFieldValue != nil {
 			f = w.FormatFieldValue
 		} else {
+			// Custom formatters still get nil for an absent part and may
+			// render a placeholder; the default formatter skips it.
+			if _, ok := evt[p]; !ok {
+				return
+			}
 			f = consoleDefaultFormatFieldValue
 		}
 	}
@@ -519,6 +543,9 @@ func consoleDefaultFormatFieldName(noColor bool) Formatter {
 }
 
 func consoleDefaultFormatFieldValue(i interface{}) string {
+	if b, ok := i.(bool); ok {
+		return strconv.FormatBool(b)
+	}
 	return fmt.Sprintf("%s", i)
 }
 
